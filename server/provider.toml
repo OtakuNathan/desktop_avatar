@@ -7,3 +7,7 @@ version = "0.1.16"
 enabled = true
 
 reload_modules = ["runtime", "sidecar"]
+
+[native_physical]
+module = "pal.channel.native_installed_provider"
+endpoint_types = ["desktop_avatar"]

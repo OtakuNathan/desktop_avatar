@@ -1372,6 +1372,8 @@ class AvatarWebSocketServer:
 
     @staticmethod
     def _is_transient_reply(reply: dict[str, Any]) -> bool:
+        if reply.get("transient") is True and str(reply.get("type") or "").startswith("interactive_"):
+            return True
         reply_type = str(reply.get("type") or "")
         if reply_type in {"text_delta", "tool_call", "op_tool_call", "tool_activity", "runtime_state", "core_event", "command_catalog"}:
             return True
@@ -1468,6 +1470,7 @@ class AvatarWebSocketServer:
         *,
         event: str,
         message_id: str,
+        transient: bool = False,
     ) -> None:
         frame = {
             "type": "chat_interaction",
@@ -1484,9 +1487,10 @@ class AvatarWebSocketServer:
                 )
             else:
                 self._interactions[interaction_id] = frame
-                self._persist_projection(
-                    lambda: self._history.store_interaction(interaction_id, frame)
-                )
+                if not transient:
+                    self._persist_projection(
+                        lambda: self._history.store_interaction(interaction_id, frame)
+                    )
         await self.broadcast_frame(frame)
 
     async def _send_current_view(self, ws: Any) -> None:
@@ -1899,6 +1903,7 @@ class AvatarWebSocketServer:
                 await self.broadcast_interaction(
                     interaction,
                     event=rtype.removeprefix("interactive_"),
+                    transient=reply.get("transient") is True,
                     message_id=request_id,
                 )
             return

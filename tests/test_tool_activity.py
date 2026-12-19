@@ -114,3 +114,51 @@ def test_lifecycle_bypasses_optional_activity_limit():
     for _ in range(100):
         queue.get_nowait()
     assert queue.get_nowait()['payload']['action'] == 'begin'
+
+
+def test_native_workspace_and_checklist_are_scoped_to_request(tmp_path):
+    from server.native_physical import DesktopAvatarPhysical
+    from pal.channel.native_physical_provider import PhysicalBinding
+    from unittest.mock import AsyncMock, patch
+
+    assert 'native_physical.py' in {item.source.name for item in channel_files(tmp_path)[1]}
+
+    async def run():
+        binding = PhysicalBinding(tmp_path, "desktop", "desktop_avatar", "desktop_avatar", "0.1.16", "test")
+        with patch("server.native_physical.read_physical_endpoint", return_value=SimpleNamespace(
+            endpoint_id="desktop", channel_kind="desktop_avatar", send_policy_blob={}, binding_key="socket", binding_metadata={}, enabled=True, detached_at=None,
+        )):
+            provider = DesktopAvatarPhysical(binding, lambda *args: True)
+        provider._bound = True
+        queue = asyncio.Queue()
+        provider._avatar.sessions['s'] = SimpleNamespace(outbound=queue, closed=False, ready_notified=True,
+                                                        inflight_payload=None, delivery_ack_waiters={})
+        handle = ResponseHandle("desktop", {"session_id": "s", "request_id": "r"})
+        base = dict(type="tool_echo", round=1, tool_name="edit_file", tag="", payload={}, ok=True, elapsed_ms=10)
+        start = dict(base, activity=dict(id=1, phase="started", arguments='{"path":"demo"}', arguments_truncated=False))
+        await provider.render_tool_echo(handle, start)
+        await provider.render_tool_echo(handle, dict(base, activity=dict(id=1, phase="finished", patch="+change", patch_truncated=False)))
+        state = ToolActivityProjection()
+        for _ in range(3):
+            frame = queue.get_nowait()
+            assert frame["request_id"] == "r"
+            state.apply(frame["payload"], request_id="r")
+        assert len(state.calls) == 1
+        row = state.calls["1"]
+        assert row["status"] == "succeeded" and row["patch"] == "+change" and "demo" in row["arguments"]
+        await provider.render_tool_echo(handle, dict(base, tool_name="run_shell",
+            activity=dict(id=2, phase="finished", background=True, session_id=17)))
+        background = queue.get_nowait()["payload"]
+        assert background["status"] == "background" and background["session_id"] == 17
+        await provider.render_tool_echo(handle, dict(base, tool_name="upsert_checklist", tag="checklist",
+            payload=dict(action="upsert", active=True, done=0, first=0, total=1,
+                         steps=[{"step":"one","status":"pending"}])))
+        card = queue.get_nowait()
+        assert card["type"] == "tagged_message" and card["payload"]["plan"][0]["step"] == "one"
+        provider._deliver = AsyncMock()
+        await provider._present(handle, (), "terminal")
+        state.apply(queue.get_nowait()["payload"])
+        await provider.render_tool_echo(handle, start)
+        assert queue.empty() and not state.frames()
+
+    asyncio.run(run())

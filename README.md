@@ -30,12 +30,15 @@
 `call_tool` 显示实际目标工具一次。shell 文件变更不做快照推断。
 
 工作区只保存在 sidecar 内存，网页重连可恢复当前 turn，turn 结束即清空；不写入聊天历史。
-最多保留最近 100 次调用，参数预览 8 KiB、diff 64 KiB，超出会标记省略。
+最多保留最近 100 次调用，参数预览 8 KiB。原生回显的 diff 上限为 16 KiB，旧版为 64 KiB，超出会标记省略。
 明确的密码、token、cookie、验证码等参数字段在显示副本中脱敏；普通文本和 diff 不做秘密扫描。
 向上滚动查看时不会被新调用强制拉回底部。该功能适用于 Pal 3D 和 SVG 皮肤。
 
-需要配套支持 `tool_activity` 的 Pal 版本，更新 Pal 后重启本体；重新安装／挂载此 channel
-并刷新网页以加载新客户端。不支持此回显的旧 Pal 仍可正常聊天，但不会显示工作区。
+原生版本由 `server/native_physical.py` 声明 `supports_tool_activity`，用同一个
+`render_tool_echo` 接收开始和完成帧。桌宠将两帧合并到同一行，沿用 sidecar
+的临时工作区。后台命令只更新工作区，不另发聊天消息。只在可信的桌宠端点启用。
+首次使用需配套安装支持该接口的 Pal。后续只修改展示时，更新 channel 并用
+`manage_plugin` 的 `reload` 操作重载。前端改动还需要刷新网页。
 
 ## 目录结构
 
@@ -293,3 +296,18 @@ History pages do not replay this event. Missing association disables automatic
 speech; observation loss never causes another Pal turn. Existing clients ignore
 the additional frames. Provider changes require normal installation and reload;
 the new Core observation requires external host activation separately.
+
+
+### Native control cards
+
+The provider forwards the resident's command menu and typed cards to the
+existing sidecar. Each browser button holds a session-local handle. Menu
+navigation consumes the presented revision once. Memory edits retain the
+full input text. The sidecar keeps native cards in memory for connected
+clients and does not restore them from disk after a provider replacement.
+Reopen the command to obtain a fresh card.
+
+Execution approval is tied to the originating session and request. A
+replacement connection cannot approve a previous request. Retiring the
+provider cancels its pending approvals. Run `tests/test_native_cards.py`
+and the browser suites with the matching Pal Python package on the path.
