@@ -1,5 +1,16 @@
 # 妹妹的桌面小家（desktop_avatar）
 
+## Portal 运行方式
+
+`install.py` 同步两个独立组件。`desktop_avatar` 通道负责用户输入、审批、回复和浏览器连接。
+`desktop_avatar_emotion` 通过 `avatar.display.v1` 提交展示请求，接收实际回执。
+在宿主 `config/native_tool_providers.json` 的 `providers` 中合并
+`"desktop_avatar_emotion": {"on_request": {"avatar.display.v1": "channel.desktop_avatar"}}`，
+并在 `links` 中加入
+`{"consumer":"emotion","provider":"desktop_avatar_emotion","service":"emotion.renderers.v1"}`。
+保留已有授权，启用 `emotion` 和桌宠端点。新授权随宿主配置加载。已有授权的实现更新用
+`manage_plugin` 的 `reload` 分别重载两个组件，核对退役与挂载回执。
+
 ## 执行审批
 
 桌宠与 TTY、Telegram 共用 Pal 的执行审批逻辑：在哪个 channel endpoint 发起，就在哪个 endpoint 审批，不跨端代批。聊天框里的审批卡展示请求内容，提供单次批准和拒绝；过期后不能再提交。批准表示授权已通过，执行结果另行返回。
@@ -81,7 +92,7 @@ Petra 的素材说明见 [Petra 位图](client/assets/model/petra-raster/README.
 动作映射、thinking/sleeping 定格和表情说明见 [形象文档](client/assets/model/pal/README.md)。
 
 Pal 的 GLB 不进入 provider 仓库或发布包。安装器校验动作后把模型写入 runtime-local、内容寻址的
-`<runtime-root>/data/desktop_avatar/skins/pal/<sha256>.glb`，sidecar 通过动态 manifest 暴露带哈希的
+`<runtime-root>/sidecars/channel.desktop_avatar/data/desktop_avatar/skins/pal/<sha256>.glb`（旧版在 `<runtime-root>/data/desktop_avatar/skins/pal/`），sidecar 通过动态 manifest 暴露带哈希的
 URL，浏览器以 `immutable` 缓存一年。模型不变时只下载一次；更新模型会生成新 URL，并清理旧缓存。
 
 ## 服务端安装（Pal 主机）

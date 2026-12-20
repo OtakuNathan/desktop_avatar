@@ -201,6 +201,15 @@ class DesktopAvatarPhysical(NativeEndpointAdapter):
         self._command_menu = binding.command_menu
         super().__init__(binding, endpoint, offer, self._project, self._present)
 
+    async def display_state(self, state: str) -> bytes:
+        try:
+            result = await asyncio.to_thread(self._avatar.show_emotion, state, request_timeout_seconds=0.75)
+            accepted = isinstance(result, dict) and result.get("accepted") is True
+        except Exception as error:
+            _LOG.warning("Avatar display not confirmed (%s)", type(error).__name__)
+            accepted = False
+        return json.dumps(["desktop_avatar:" + self.binding.endpoint, accepted]).encode()
+
     def _project(self, envelope: ChannelEnvelope) -> tuple[str, NativeBody]:
         if envelope.event.event_kind == EventKind.INTERACTION_RESULT:
             return envelope.event.payload["actor"], envelope.event.payload["body"]

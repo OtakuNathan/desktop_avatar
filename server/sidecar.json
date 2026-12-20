@@ -1,0 +1,1 @@
+{"protocol":"pal.sidecar.v1","provider":"desktop_avatar","tools":[],"provides":["avatar.display.v1"],"continuous":true,"observations":true}

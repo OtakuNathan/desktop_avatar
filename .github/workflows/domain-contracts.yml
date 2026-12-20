@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: OtakuNathan/Pal
-          ref: 364f898f30f5f192f1c552b39144bc1c098a7559
+          ref: 112ae8d73eece4c07f4f9e7651a2979b4cc14c3a
           path: .pal-host
       - uses: actions/setup-python@v5
         with:
@@ -25,4 +25,4 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: python -m pytest -q -ra tests
         env:
-          PYTHONPATH: ${{ github.workspace }}/.pal-host/src
+          PYTHONPATH: ${{ github.workspace }}/.pal-host/python

@@ -85,6 +85,10 @@ def validate_package() -> str:
     required = (
         PACKAGE_ROOT / "server" / "provider.toml",
         PACKAGE_ROOT / "server" / "runtime.py",
+        PACKAGE_ROOT / "server" / "channel_host.py",
+        PACKAGE_ROOT / "server" / "sidecar.json",
+        PACKAGE_ROOT / "plugin" / "sidecar.json",
+        PACKAGE_ROOT / "plugin" / "sidecar.py",
         PACKAGE_ROOT / "server" / "sidecar.py",
         PACKAGE_ROOT / "client" / "index.html",
         PACKAGE_ROOT / "plugin" / "plugin.toml",
@@ -122,7 +126,7 @@ def channel_files(runtime_root: Path) -> tuple[Path, list[InstallFile]]:
     destination_root = runtime_root / "channel" / "providers" / "desktop_avatar"
     files = [
         InstallFile(PACKAGE_ROOT / "server" / name, destination_root / name, name)
-        for name in ("provider.toml", "runtime.py", "native_physical.py", "sidecar.py", "tool_activity.py")
+        for name in ("provider.toml", "runtime.py", "native_physical.py", "sidecar.py", "tool_activity.py", "channel_host.py", "sidecar.json")
     ]
     for source in included_files(PACKAGE_ROOT / "client"):
         relative = source.relative_to(PACKAGE_ROOT / "client")
@@ -295,8 +299,18 @@ def atomic_write_json(destination: Path, payload: dict[str, object]) -> None:
             temporary.unlink()
 
 
+def channel_state_root(runtime_root: Path) -> Path:
+    root = Path(runtime_root)
+    settings = root / "config/native_tool_providers.json"
+    private = root / "sidecars/channel.desktop_avatar"
+    if (private.exists() or (root / "sidecars/baseline.json").is_file() or
+            (settings.is_file() and json.loads(settings.read_text()).get("protocol") == "pal.sidecar.v1")):
+        return private
+    return root
+
+
 def pal_skin_cache_root(runtime_root: Path) -> Path:
-    return Path(runtime_root) / "data" / "desktop_avatar" / "skins" / "pal"
+    return channel_state_root(runtime_root) / "data/desktop_avatar/skins/pal"
 
 
 def install_pal_model(runtime_root: Path, source: Path, *, dry_run: bool) -> Path:
@@ -304,12 +318,20 @@ def install_pal_model(runtime_root: Path, source: Path, *, dry_run: bool) -> Pat
     source = Path(source).expanduser().resolve()
     clip_names = validate_pal_glb(source)
     digest = file_sha256(source)
-    cache_root = pal_skin_cache_root(runtime_root)
+    owner = channel_state_root(runtime_root)
+    cache_root = owner / "data/desktop_avatar/skins/pal"
     destination = cache_root / f"{digest}.glb"
     if dry_run:
         print(f"would install Pal skin cache: {destination}")
         return destination
 
+    if owner != Path(runtime_root):
+        # The native host requires both private directories to be owner-only.
+        for folder in (owner.parent, owner):
+            folder.mkdir(mode=0o700, exist_ok=True)
+            info = folder.lstat()
+            if folder.is_symlink() or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+                raise RuntimeError(f"Unsafe private channel directory {folder}")
     atomic_copy(source, destination)
     if file_sha256(destination) != digest:
         raise RuntimeError(f"Pal skin cache verification failed: {destination}")
@@ -458,11 +480,11 @@ def main() -> int:
             print(f"installed and verified: {path}")
         print(f"version: {version}")
         print("The installer did not restart Pal or rescan providers.")
-        print("New install: discover/attach the channel and plugin through Pal lifecycle tools.")
+        print("For a new Portal installation, configure the host grants before starting the resident.")
         if args.component in {"all", "channel"}:
-            print("Channel update: use channel_reload_provider with name=desktop_avatar, then refresh the browser.")
+            print('For an approved channel, use manage_plugin(name="desktop_avatar", operation="reload") and refresh the browser.')
         if args.component in {"all", "emotion"}:
-            print("Emotion update: use plugin_attach for desktop_avatar_emotion.")
+            print('For an approved renderer, use manage_plugin(name="desktop_avatar_emotion", operation="reload").')
     return 0
 
 

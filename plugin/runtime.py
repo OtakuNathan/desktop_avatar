@@ -12,7 +12,7 @@ def build_plugin(context: PluginBuildContext):
 
     class DesktopAvatarEmotionBundle:
         plugin_id = "desktop_avatar_emotion"
-        version = "0.1.13"
+        version = "0.1.16"
 
         # raii.v1: the plugin host requires start(scope) and rejects a bundle
         # that registers renderer contributions with its generation scope.

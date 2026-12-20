@@ -1,0 +1,1 @@
+{"protocol":"pal.sidecar.v1","provider":"desktop_avatar_emotion","tools":[],"provides":["emotion.renderers.v1"],"consumes":["avatar.display.v1"]}

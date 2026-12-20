@@ -176,3 +176,23 @@ def test_channel_update_removes_retired_renderer_and_preserves_local_files(tmp_p
     assert all(not (destination / relative).exists() for relative in retired)
     assert not (destination / "client/assets/model/umaru").exists()
     assert local.read_text() == "keep"
+
+
+def test_portal_skin_installs_in_channel_owned_cache(tmp_path: Path) -> None:
+    source = tmp_path / "private.glb"
+    _write_glb(source, list(PAL_CLIP_MAP.values()))
+    root = tmp_path / "test-runtime"
+    plan = root / "config/native_tool_providers.json"
+    plan.parent.mkdir(parents=True)
+    plan.write_text('{"protocol":"pal.sidecar.v1","providers":{}}')
+    owner = root / "sidecars/channel.desktop_avatar"
+    expected = owner / "data/desktop_avatar/skins/pal"
+    assert install_pal_model(root, source, dry_run=True).parent == expected
+    assert not (root / "sidecars").exists()
+    assert install_pal_model(root, source, dry_run=False).parent == expected
+    assert (expected / "manifest.json").exists()
+    assert not (root / "data").exists()
+    assert all(folder.stat().st_mode & 0o077 == 0 for folder in (owner.parent, owner))
+    owner.chmod(0o755)
+    with pytest.raises(RuntimeError, match="private channel"):
+        install_pal_model(root, source, dry_run=False)
