@@ -550,6 +550,8 @@
         inputValues.set(item.submit.token, { id: item.input_id, input });
         rows.push([item.submit]);
       });
+      const editor = interaction.interaction_kind === "bunshin_clarification"
+        ? [...inputValues.values()].find(field => field.id === "value")?.input : null;
       rows.forEach((row) => {
         if (!Array.isArray(row) || !row.length) return;
         const rowElement = document.createElement("div");
@@ -580,6 +582,21 @@
             }));
           });
           rowElement.appendChild(button);
+          if (editor && !inputValues.has(token)) {
+            const edit = document.createElement("button");
+            edit.type = "button";
+            edit.className = "interaction-button";
+            edit.textContent = "Edit";
+            edit.setAttribute("aria-label", "Edit " + label);
+            edit.addEventListener("click", () => {
+              if (editor.value && editor.value !== label &&
+                  !window.confirm("Replace your draft with this option?")) return;
+              editor.value = label;
+              editor.focus();
+              editor.setSelectionRange(label.length, label.length);
+            });
+            rowElement.appendChild(edit);
+          }
         });
         if (rowElement.childElementCount) actions.appendChild(rowElement);
       });

@@ -60,6 +60,22 @@ def test_review_items_field_edit_and_failed_delivery_preserve_text():
             receive({"type": "chat_interaction", "event": "resolve", "interaction": {
                 "interaction_id": "mr_test", "text": "Completed"}})
             assert page.locator(".interaction button").count() == 0
+            receive({"type": "chat_interaction", "event": "open", "interaction": {
+                "interaction_id": "question1", "interaction_kind": "bunshin_clarification",
+                "revision": "1", "text": "Which target?", "items": [],
+                "buttons": [[{"label": "Local", "token": "choice1"}, {"label": "Remote", "token": "choice2"}]],
+                "inputs": [{"input_id": "value", "label": "Answer", "value": "", "multiline": True,
+                            "submit": {"label": "Submit", "token": "custom"}}]}})
+            count = page.evaluate("testSocket.sent.length")
+            page.get_by_role("button", name="Edit Remote", exact=True).click()
+            answer = page.get_by_label("Answer", exact=True)
+            assert answer.input_value() == "Remote"
+            assert page.evaluate("testSocket.sent.length") == count
+            answer.fill("Remote, only after approval")
+            page.get_by_role("button", name="Submit", exact=True).click()
+            sent = page.evaluate("testSocket.sent.at(-1)")
+            assert sent["interaction_id"] == "question1" and sent["button_token"] == "custom"
+            assert sent["input_values"] == {"value": "Remote, only after approval"}
             assert not errors
         finally:
             browser.close()

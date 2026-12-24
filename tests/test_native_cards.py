@@ -15,6 +15,7 @@ from server.sidecar import AvatarWebSocketServer
     ("control_panel", "control_panel"), ("model_menu", "model_menu"),
     ("reset_confirmation", "reset_confirmation"), ("model_switch_confirmation", "model_confirmation"),
     ("memory_candidate_approval", "interaction"), ("bunshin_approval", "interaction"),
+    ("bunshin_clarification", "interaction"),
 ])
 def test_native_choice_is_scoped_and_single_use(tmp_path, kind, tag):
     registration = native_registration()
@@ -56,10 +57,13 @@ def test_native_choice_is_scoped_and_single_use(tmp_path, kind, tag):
         assert len(offered) == 1
         assert offered[0][1:] == ("desktop:s", (tag, "id", "private-token", None))
         assert offered[0][0].response_handle.reply_target["request_id"] == "pick"
-        if kind == "memory_candidate_approval":
+        if kind in ("memory_candidate_approval", "bunshin_clarification"):
             card.update(buttons=[], inputs=[dict(input_id="value", label="Edit", value="draft",
                                                  multiline=True, submit=dict(label="Save", token="edit"))])
-            await provider.render(handle, (("interaction", "update", json.dumps(card)),), "terminal")
+            if kind == "bunshin_clarification":
+                await provider.render(handle, (("task_card", "desktop:desktop:s", "delivery", "open", json.dumps(card)),), "task_card")
+            else:
+                await provider.render(handle, (("interaction", "update", json.dumps(card)),), "terminal")
             edit = deliver.await_args.args[1][0]["interaction"]["inputs"][0]["submit"]
             original = "  first line\nnext line  "
             endpoint._accept_interaction_result(session, dict(incoming, button_token=edit["token"], request_id="edit",
